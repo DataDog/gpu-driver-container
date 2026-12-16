@@ -2,22 +2,12 @@
 
 set -exo pipefail
 
-### Build find-driver-version script ###
-export GOTOOLCHAIN=auto
-cd find-driver-version/
-go mod download
-go build -o find-driver-version .
-cp find-driver-version /usr/local/bin/find-driver-version
-cd -
-
-
 ### Install dependencies ###
 export DEBIAN_FRONTEND=noninteractive
 echo "debconf debconf/frontend select Noninteractive" | debconf-set-selections
 TARGETARCH="$(dpkg --print-architecture)"
 source /etc/os-release
 UBUNTU_VERSION="ubuntu${VERSION_ID//./}"
-UBUNTU_VERSION_CODENAME="${VERSION_CODENAME}"
 
 # Configure CUDA repository
 if [ "$TARGETARCH" = "amd64" ]; then
@@ -51,9 +41,13 @@ DRIVER_BRANCH=$CKMB_VERSION
 echo "DRIVER_BRANCH=$DRIVER_BRANCH" > /ckmb/versions.env
 echo "TARGETARCH=$TARGETARCH" >> /ckmb/versions.env
 
-FULL_DRIVER_VERSION=$(find-driver-version -d "$DRIVER_BRANCH" -k "$KERNEL_VERSION" -u "$UBUNTU_VERSION_CODENAME")
-DRIVER_VERSION="${FULL_DRIVER_VERSION%%-*}"
 MODULES_VERSION=$(apt-cache madison "linux-modules-nvidia-$DRIVER_BRANCH-server-open-$KERNEL_VERSION" | awk 'NR==1 {print $3}')
+# The precompiled modules require one exact driver version (nvidia-kernel-common >= X and <= X-1)
+DRIVER_VERSION=$(apt-cache show "linux-modules-nvidia-${DRIVER_BRANCH}-server-open-${KERNEL_VERSION}=${MODULES_VERSION}" \
+    | grep -oP "nvidia-kernel-common-${DRIVER_BRANCH}-server \(>= \K[0-9.]+" | sort -u)
+FULL_DRIVER_VERSION=$(apt-cache madison "nvidia-utils-${DRIVER_BRANCH}-server" \
+    | awk -v v="${DRIVER_VERSION}-" 'index($3, v) == 1 && !found {print $3; found = 1}')
+: "${FULL_DRIVER_VERSION:?driver ${DRIVER_VERSION} required by the modules is no longer in the archive}"
 
 
 ### Download driver and related packages ###
