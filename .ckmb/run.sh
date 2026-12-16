@@ -11,6 +11,6 @@ apt-get update
 apt-get install -y --no-install-recommends pciutils
 
 source /ckmb/versions.env
-export MODULES_VERSION DRIVER_BRANCH FULL_DRIVER_VERSION DRIVER_VERSION TARGETARCH
+export DRIVER_BRANCH TARGETARCH
 
 /ckmb/nvidia-driver $@

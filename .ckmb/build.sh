@@ -48,19 +48,12 @@ mkdir -p /ckmb
 
 KERNEL_VERSION=$CKMB_KERNEL_FULL_VERSION
 DRIVER_BRANCH=$CKMB_VERSION
-echo "KERNEL_VERSION=$KERNEL_VERSION" > /ckmb/versions.env
-echo "DRIVER_BRANCH=$DRIVER_BRANCH" >> /ckmb/versions.env
-
+echo "DRIVER_BRANCH=$DRIVER_BRANCH" > /ckmb/versions.env
 echo "TARGETARCH=$TARGETARCH" >> /ckmb/versions.env
 
 FULL_DRIVER_VERSION=$(find-driver-version -d "$DRIVER_BRANCH" -k "$KERNEL_VERSION" -u "$UBUNTU_VERSION_CODENAME")
-echo "FULL_DRIVER_VERSION=$FULL_DRIVER_VERSION" >> /ckmb/versions.env
-
 DRIVER_VERSION="${FULL_DRIVER_VERSION%%-*}"
-echo "DRIVER_VERSION=$DRIVER_VERSION" >> /ckmb/versions.env
-
 MODULES_VERSION=$(apt-cache madison "linux-modules-nvidia-$DRIVER_BRANCH-server-open-$KERNEL_VERSION" | awk 'NR==1 {print $3}')
-echo "MODULES_VERSION=$MODULES_VERSION" >> /ckmb/versions.env
 
 
 ### Download driver and related packages ###
