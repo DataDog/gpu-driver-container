@@ -83,6 +83,7 @@ BASE_PACKAGES=(
     "nvidia-fabricmanager-${DRIVER_BRANCH}=${FULL_DRIVER_VERSION}"
     "libnvidia-nscq-${DRIVER_BRANCH}=${FULL_DRIVER_VERSION}"
     "nvidia-imex=${DRIVER_VERSION}-1ubuntu1"
+    "nvidia-modprobe=${DRIVER_VERSION}-1ubuntu1"
     "nvidia-kernel-common-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
     "nvidia-kernel-source-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
     "libnvidia-compute-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
