@@ -6,10 +6,7 @@ set -eu
 KERNEL_VERSION=$(uname -r)
 RUN_DIR=/run/nvidia
 PID_FILE=${RUN_DIR}/${0##*/}.pid
-DRIVER_BRANCH=${DRIVER_BRANCH:?"Missing driver branch"}
-DRIVER_VERSION=${DRIVER_VERSION:?"Missing driver version"}
-MODULES_VERSION=${MODULES_VERSION:?"Missing modules version"}
-FULL_DRIVER_VERSION=${FULL_DRIVER_VERSION:?"Missing full driver version"}
+DRIVER_BRANCH=${DRIVER_BRANCH:?"Missing driver version"}
 GPU_DIRECT_RDMA_ENABLED="${GPU_DIRECT_RDMA_ENABLED:-false}"
 USE_HOST_MOFED="${USE_HOST_MOFED:-false}"
 NVIDIA_MODULE_PARAMS=()
@@ -23,15 +20,15 @@ MODPROBE_CONFIG_DIR="/etc/modprobe.d"
 source "$(dirname "$0")/grid-driver"
 
 fabricmanager_install() {
-    apt-get install -y --no-install-recommends nvidia-fabricmanager-${DRIVER_BRANCH}=${FULL_DRIVER_VERSION}
+    apt-get install -y --no-install-recommends nvidia-fabricmanager-${DRIVER_BRANCH}
 }
 
 nscq_install() {
-    apt-get install -y --no-install-recommends libnvidia-nscq-${DRIVER_BRANCH}=${FULL_DRIVER_VERSION}
+    apt-get install -y --no-install-recommends libnvidia-nscq-${DRIVER_BRANCH}
 }
 
 imex_install() {
-    apt-get install -y --no-install-recommends nvidia-imex=${DRIVER_VERSION}-1ubuntu1
+    apt-get install -y --no-install-recommends nvidia-imex
 }
 
 nvlink5_pkgs_install() {
@@ -41,7 +38,7 @@ nvlink5_pkgs_install() {
 # libnvsdm packages are not available for arm64
 nvsdm_install() {
     if [ "$TARGETARCH" = "amd64" ]; then
-        apt-get install -y --no-install-recommends libnvsdm=${DRIVER_VERSION}-1ubuntu1
+        apt-get install -y --no-install-recommends libnvsdm
     fi
 }
 
@@ -414,26 +411,26 @@ _resolve_kernel_type() {
 _install_precompiled_driver() {
     # Install necessary driver userspace packages
     apt-get install -y --no-install-recommends \
-        nvidia-utils-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-        nvidia-headless-no-dkms-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-        libnvidia-decode-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-        libnvidia-extra-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-        libnvidia-encode-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-        libnvidia-fbc1-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-        libnvidia-gl-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}
+        nvidia-utils-${DRIVER_BRANCH}-server \
+        nvidia-headless-no-dkms-${DRIVER_BRANCH}-server \
+        libnvidia-decode-${DRIVER_BRANCH}-server \
+        libnvidia-extra-${DRIVER_BRANCH}-server \
+        libnvidia-encode-${DRIVER_BRANCH}-server \
+        libnvidia-fbc1-${DRIVER_BRANCH}-server \
+        libnvidia-gl-${DRIVER_BRANCH}-server
 
     # Now install the precompiled kernel module packages signed by Canonical
     if [ "$KERNEL_TYPE" = "kernel-open" ]; then
         echo "Installing Open NVIDIA driver kernel modules..."
         apt-get install --no-install-recommends -y \
-            linux-signatures-nvidia-${KERNEL_VERSION}=${MODULES_VERSION} \
-            linux-modules-nvidia-${DRIVER_BRANCH}-server-open-${KERNEL_VERSION}=${MODULES_VERSION}
+            linux-signatures-nvidia-${KERNEL_VERSION} \
+            linux-modules-nvidia-${DRIVER_BRANCH}-server-open-${KERNEL_VERSION}
     else
         echo "Installing Closed NVIDIA driver kernel modules..."
         apt-get install --no-install-recommends -y \
-            linux-objects-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION}=${MODULES_VERSION} \
-            linux-signatures-nvidia-${KERNEL_VERSION}=${MODULES_VERSION} \
-            linux-modules-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION}=${MODULES_VERSION}
+            linux-objects-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION} \
+            linux-signatures-nvidia-${KERNEL_VERSION} \
+            linux-modules-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION}
     fi
 }
 
