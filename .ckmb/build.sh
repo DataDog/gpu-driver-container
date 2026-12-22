@@ -2,22 +2,12 @@
 
 set -exo pipefail
 
-### Build find-driver-version script ###
-export GOTOOLCHAIN=auto
-cd find-driver-version/
-go mod download
-go build -o find-driver-version .
-cp find-driver-version /usr/local/bin/find-driver-version
-cd -
-
-
 ### Install dependencies ###
 export DEBIAN_FRONTEND=noninteractive
 echo "debconf debconf/frontend select Noninteractive" | debconf-set-selections
 TARGETARCH="$(dpkg --print-architecture)"
 source /etc/os-release
 UBUNTU_VERSION="ubuntu${VERSION_ID//./}"
-UBUNTU_VERSION_CODENAME="${VERSION_CODENAME}"
 
 # Configure CUDA repository
 if [ "$TARGETARCH" = "amd64" ]; then
@@ -29,7 +19,6 @@ curl -fsSLO "https://developer.download.nvidia.com/compute/cuda/repos/${UBUNTU_V
 dpkg -i cuda-keyring_1.1-1_all.deb
 
 apt-get update && apt-get install -y --no-install-recommends \
-    apt-rdepends \
     apt-utils \
     build-essential \
     ca-certificates \
@@ -49,62 +38,66 @@ mkdir -p /ckmb
 
 KERNEL_VERSION=$CKMB_KERNEL_FULL_VERSION
 DRIVER_BRANCH=$CKMB_VERSION
-echo "KERNEL_VERSION=$KERNEL_VERSION" > /ckmb/versions.env
-echo "DRIVER_BRANCH=$DRIVER_BRANCH" >> /ckmb/versions.env
-
+echo "DRIVER_BRANCH=$DRIVER_BRANCH" > /ckmb/versions.env
 echo "TARGETARCH=$TARGETARCH" >> /ckmb/versions.env
 
-FULL_DRIVER_VERSION=$(find-driver-version -d "$DRIVER_BRANCH" -k "$KERNEL_VERSION" -u "$UBUNTU_VERSION_CODENAME")
-echo "FULL_DRIVER_VERSION=$FULL_DRIVER_VERSION" >> /ckmb/versions.env
-
-DRIVER_VERSION="${FULL_DRIVER_VERSION%%-*}"
-echo "DRIVER_VERSION=$DRIVER_VERSION" >> /ckmb/versions.env
-
 MODULES_VERSION=$(apt-cache madison "linux-modules-nvidia-$DRIVER_BRANCH-server-open-$KERNEL_VERSION" | awk 'NR==1 {print $3}')
-echo "MODULES_VERSION=$MODULES_VERSION" >> /ckmb/versions.env
+# The precompiled modules require one exact driver version (nvidia-kernel-common >= X and <= X-1)
+DRIVER_VERSION=$(apt-cache show "linux-modules-nvidia-${DRIVER_BRANCH}-server-open-${KERNEL_VERSION}=${MODULES_VERSION}" \
+    | grep -oP "nvidia-kernel-common-${DRIVER_BRANCH}-server \(>= \K[0-9.]+" | sort -u)
+FULL_DRIVER_VERSION=$(apt-cache madison "nvidia-utils-${DRIVER_BRANCH}-server" \
+    | awk -v v="${DRIVER_VERSION}-" 'index($3, v) == 1 && !found {print $3; found = 1}')
+: "${FULL_DRIVER_VERSION:?driver ${DRIVER_VERSION} required by the modules is no longer in the archive}"
 
 
 ### Download driver and related packages ###
 # Download apt packages
-BASE_PACKAGES="nvidia-utils-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-    nvidia-headless-no-dkms-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-    libnvidia-decode-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-    libnvidia-extra-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-    libnvidia-encode-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-    libnvidia-fbc1-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-    libnvidia-gl-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-    linux-modules-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION}=${MODULES_VERSION} \
-    linux-modules-nvidia-${DRIVER_BRANCH}-server-open-${KERNEL_VERSION}=${MODULES_VERSION} \
-    linux-objects-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION}=${MODULES_VERSION} \
-    linux-signatures-nvidia-${KERNEL_VERSION}=${MODULES_VERSION} \
-    infiniband-diags \
-    nvlsm \
-    perl \
-    nvidia-fabricmanager-${DRIVER_BRANCH}=${FULL_DRIVER_VERSION} \
-    libnvidia-nscq-${DRIVER_BRANCH}=${FULL_DRIVER_VERSION} \
-    nvidia-imex=${DRIVER_VERSION}-1ubuntu1 \
-    nvidia-kernel-common-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-    nvidia-kernel-source-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-    libnvidia-compute-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-    nvidia-compute-utils-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-    libnvidia-cfg1-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION} \
-    pciutils"
+BASE_PACKAGES=(
+    "nvidia-utils-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
+    "nvidia-headless-no-dkms-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
+    "libnvidia-decode-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
+    "libnvidia-extra-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
+    "libnvidia-encode-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
+    "libnvidia-fbc1-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
+    "libnvidia-gl-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
+    "linux-modules-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION}=${MODULES_VERSION}"
+    "linux-modules-nvidia-${DRIVER_BRANCH}-server-open-${KERNEL_VERSION}=${MODULES_VERSION}"
+    "linux-objects-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION}=${MODULES_VERSION}"
+    "linux-signatures-nvidia-${KERNEL_VERSION}=${MODULES_VERSION}"
+    infiniband-diags
+    nvlsm
+    perl
+    "nvidia-fabricmanager-${DRIVER_BRANCH}=${FULL_DRIVER_VERSION}"
+    "libnvidia-nscq-${DRIVER_BRANCH}=${FULL_DRIVER_VERSION}"
+    "nvidia-imex=${DRIVER_VERSION}-1ubuntu1"
+    "nvidia-modprobe=${DRIVER_VERSION}-1ubuntu1"
+    "nvidia-kernel-common-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
+    "nvidia-kernel-source-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
+    "libnvidia-compute-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
+    "nvidia-compute-utils-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
+    "libnvidia-cfg1-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
+    pciutils
+)
 if [ "$TARGETARCH" = "amd64" ]; then
-    BASE_PACKAGES="$BASE_PACKAGES libnvsdm=${DRIVER_VERSION}-1ubuntu1"
+    BASE_PACKAGES+=("libnvsdm=${DRIVER_VERSION}-1ubuntu1")
 fi
 if [[ "$KERNEL_VERSION" == 6.* ]]; then
     # On old kernels, not all kernel modules are available in the linux-modules package
-    BASE_PACKAGES="$BASE_PACKAGES linux-modules-extra-${KERNEL_VERSION}"
+    BASE_PACKAGES+=("linux-modules-extra-${KERNEL_VERSION}")
 fi
 if [ "${KERNEL_VERSION##*-}" = "azure" ]; then \
     # Download GRID driver and its dependencies: kernel headers, dkms, linux-modules (for video.ko) — Azure only
     # linux-modules contains video.ko which nvidia-modeset depends on for __acpi_video_get_backlight_type symbol
-    BASE_PACKAGES="$BASE_PACKAGES linux-headers-${KERNEL_VERSION} linux-modules-${KERNEL_VERSION} dkms python3-minimal build-essential"
+    BASE_PACKAGES+=("linux-headers-${KERNEL_VERSION}" "linux-modules-${KERNEL_VERSION}" dkms python3-minimal build-essential)
 fi
-BASE_PACKAGES_NAMES=$(echo "$BASE_PACKAGES" | sed -E 's/=([^ ]+)//g')
-DEP_PACKAGES=$(apt-rdepends $BASE_PACKAGES_NAMES | grep -v "^ " | grep -v "^debconf-2.0$" | grep -v "^linux-image-unsigned-")
+# Use an empty dpkg status so apt downloads the full dependency closure of the pinned versions,
+# not only what is missing from this build container
+: > /tmp/empty-dpkg-status
 mkdir -p /ckmb/apt-cache/pool/partial
-apt-get install -y --download-only --no-install-recommends --reinstall -o Dir::Cache::archives="/ckmb/apt-cache/pool" $BASE_PACKAGES $DEP_PACKAGES
+apt-get install -y --download-only --no-install-recommends \
+    -o Dir::State::status=/tmp/empty-dpkg-status \
+    -o Dir::Cache::archives="/ckmb/apt-cache/pool" \
+    "${BASE_PACKAGES[@]}"
 
 # Create local apt repository
 cd /ckmb/apt-cache
