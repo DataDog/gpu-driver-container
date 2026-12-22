@@ -40,6 +40,10 @@ KERNEL_VERSION=$CKMB_KERNEL_FULL_VERSION
 DRIVER_BRANCH=$CKMB_VERSION
 echo "DRIVER_BRANCH=$DRIVER_BRANCH" > /ckmb/versions.env
 echo "TARGETARCH=$TARGETARCH" >> /ckmb/versions.env
+if [ "$DRIVER_BRANCH" -lt 580 ]; then
+    echo "ERROR: driver branch ${DRIVER_BRANCH} is not supported, only R580 and later are" >&2
+    exit 1
+fi
 
 MODULES_VERSION=$(apt-cache madison "linux-modules-nvidia-$DRIVER_BRANCH-server-open-$KERNEL_VERSION" | awk 'NR==1 {print $3}')
 # The precompiled modules require one exact driver version (nvidia-kernel-common >= X and <= X-1)
