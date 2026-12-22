@@ -69,10 +69,8 @@ BASE_PACKAGES=(
     infiniband-diags
     nvlsm
     perl
-    "nvidia-fabricmanager-${DRIVER_BRANCH}=${FULL_DRIVER_VERSION}"
-    "libnvidia-nscq-${DRIVER_BRANCH}=${FULL_DRIVER_VERSION}"
-    "nvidia-imex=${DRIVER_VERSION}-1ubuntu1"
-    "nvidia-modprobe=${DRIVER_VERSION}-1ubuntu1"
+    "libnvidia-nscq=${DRIVER_VERSION}*"
+    "nvidia-modprobe=${DRIVER_VERSION}*"
     "nvidia-kernel-common-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
     "nvidia-kernel-source-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
     "libnvidia-compute-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
@@ -87,8 +85,18 @@ if [ "$DRIVER_BRANCH" -lt 615 ]; then
         "linux-objects-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION}=${MODULES_VERSION}"
     )
 fi
+# Get fabric manager and IMEX from the CUDA repository
+if [ "$DRIVER_BRANCH" -ge 620 ]; then
+    # From R620, fabric manager and IMEX ship as -direct packages versioned independently of the
+    # driver. nvidia-driver-pinning pins them and their libraries to the versions matching the driver.
+    apt-get install -y --no-install-recommends "nvidia-driver-pinning-${DRIVER_VERSION}"
+    BASE_PACKAGES+=(nvidia-fabricmanager-direct nvidia-imex-direct)
+else
+    BASE_PACKAGES+=("nvidia-fabricmanager=${DRIVER_VERSION}*" "nvidia-imex=${DRIVER_VERSION}*")
+fi
+# libnvsdm packages are not available for arm64
 if [ "$TARGETARCH" = "amd64" ]; then
-    BASE_PACKAGES+=("libnvsdm=${DRIVER_VERSION}-1ubuntu1")
+    BASE_PACKAGES+=("libnvsdm=${DRIVER_VERSION}*")
 fi
 if [[ "$KERNEL_VERSION" == 6.* ]]; then
     # On old kernels, not all kernel modules are available in the linux-modules package

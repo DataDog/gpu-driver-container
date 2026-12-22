@@ -24,26 +24,78 @@ MODPROBE_CONFIG_DIR="/etc/modprobe.d"
 source "$(dirname "$0")/grid-driver"
 
 fabricmanager_install() {
-    apt-get install -y --no-install-recommends nvidia-fabricmanager-${DRIVER_BRANCH}
+  if [ "$DRIVER_BRANCH" -ge "620" ]; then
+    # nvidia-fabricmanager-direct depends on libnvidia-fmdrv1 (CUDA repository), which ships the same
+    # libnvidia-fmdrv.so.* files as libnvidia-compute-${DRIVER_BRANCH}-server (Ubuntu archive, installed
+    # with the driver). Neither package declares Replaces on the other, so dpkg refuses to unpack it.
+    # The files are identical (same driver build), so let dpkg overwrite them.
+    apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-overwrite nvidia-fabricmanager-direct
+    apt-mark hold nvidia-fabricmanager-direct libnvidia-fmdrv1
+    return 0
+  fi
+  local fabricmanager_package_name
+  if [ "$DRIVER_BRANCH" -ge "580" ]; then
+    fabricmanager_package_name=nvidia-fabricmanager
+  else
+    fabricmanager_package_name=nvidia-fabricmanager-${DRIVER_BRANCH}
+  fi
+  apt-get install -y --no-install-recommends ${fabricmanager_package_name}=${DRIVER_VERSION}*
+  apt-mark hold ${fabricmanager_package_name}
 }
 
 nscq_install() {
-    apt-get install -y --no-install-recommends libnvidia-nscq-${DRIVER_BRANCH}
+  local nscq_package_name
+  if [ "$DRIVER_BRANCH" -ge "580" ]; then
+    nscq_package_name=libnvidia-nscq
+  else
+    nscq_package_name=libnvidia-nscq-${DRIVER_BRANCH}
+  fi
+  apt-get install -y --no-install-recommends ${nscq_package_name}=${DRIVER_VERSION}*
+  apt-mark hold ${nscq_package_name}
 }
 
 imex_install() {
-    apt-get install -y --no-install-recommends nvidia-imex
+  if [ "$DRIVER_BRANCH" -ge "620" ]; then
+    # nvidia-imex-direct depends on libnvidia-imex1 (CUDA repository), which ships the same
+    # libnvidia-imex.so.* files as libnvidia-compute-${DRIVER_BRANCH}-server (Ubuntu archive).
+    # See fabricmanager_install for why dpkg must overwrite them.
+    apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-overwrite nvidia-imex-direct
+    apt-mark hold nvidia-modprobe nvidia-imex-direct libnvidia-imex1
+    return 0
+  fi
+  local imex_package_name
+  if [ "$DRIVER_BRANCH" -ge "580" ]; then
+    imex_package_name=nvidia-imex
+  elif [ "$DRIVER_BRANCH" -ge "550" ]; then
+    imex_package_name=nvidia-imex-${DRIVER_BRANCH}
+  else
+    return 0
+  fi
+  apt-get install -y --no-install-recommends ${imex_package_name}=${DRIVER_VERSION}*
+  apt-mark hold ${imex_package_name}
 }
 
 nvlink5_pkgs_install() {
-    apt-get install -y --no-install-recommends infiniband-diags nvlsm
+  if [ "$DRIVER_BRANCH" -ge "570" ]; then
+    apt-get install -y --no-install-recommends nvlsm
+    apt-get install -y --no-install-recommends infiniband-diags
+  fi
 }
 
 # libnvsdm packages are not available for arm64
 nvsdm_install() {
-    if [ "$TARGETARCH" = "amd64" ]; then
-        apt-get install -y --no-install-recommends libnvsdm
+  local nvsdm_package_name
+  if [ "$TARGETARCH" = "amd64" ]; then
+    if [ "$DRIVER_BRANCH" -ge "580" ]; then
+      nvsdm_package_name=libnvsdm
+    elif [ "$DRIVER_BRANCH" -ge "560" ]; then
+      nvsdm_package_name=libnvsdm-${DRIVER_BRANCH}
+    else
+      return 0
     fi
+    apt-get install -y --no-install-recommends ${nvsdm_package_name}=${DRIVER_VERSION}*
+    apt-mark hold ${nvsdm_package_name}
+  fi
 }
 
 _update_package_cache() {
@@ -239,6 +291,7 @@ _load_driver() {
         _load_ib_modules
     fi
 
+    DRIVER_VERSION=$(nvidia-smi -q | grep "Driver Version" | awk -F: '{print $2}' | xargs)
     if _assert_nvlink5_system; then
         _ensure_nvlink5_prerequisites || return 1
 
