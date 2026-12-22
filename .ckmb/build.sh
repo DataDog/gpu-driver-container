@@ -64,9 +64,7 @@ BASE_PACKAGES=(
     "libnvidia-encode-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
     "libnvidia-fbc1-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
     "libnvidia-gl-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
-    "linux-modules-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION}=${MODULES_VERSION}"
     "linux-modules-nvidia-${DRIVER_BRANCH}-server-open-${KERNEL_VERSION}=${MODULES_VERSION}"
-    "linux-objects-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION}=${MODULES_VERSION}"
     "linux-signatures-nvidia-${KERNEL_VERSION}=${MODULES_VERSION}"
     infiniband-diags
     nvlsm
@@ -82,6 +80,13 @@ BASE_PACKAGES=(
     "libnvidia-cfg1-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
     pciutils
 )
+# Proprietary kernel modules are not published from R615, only the open ones
+if [ "$DRIVER_BRANCH" -lt 615 ]; then
+    BASE_PACKAGES+=(
+        "linux-modules-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION}=${MODULES_VERSION}"
+        "linux-objects-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION}=${MODULES_VERSION}"
+    )
+fi
 if [ "$TARGETARCH" = "amd64" ]; then
     BASE_PACKAGES+=("libnvsdm=${DRIVER_VERSION}-1ubuntu1")
 fi
