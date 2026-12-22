@@ -336,20 +336,7 @@ _unload_driver() {
     local nvidia_modeset_refs=0
     local nvidia_peermem_refs=0
 
-    if [ -f /var/run/nvidia-gridd/nvidia-gridd.pid ]; then
-        echo "Stopping NVIDIA grid daemon..."
-        local pid=$(< /var/run/nvidia-gridd/nvidia-gridd.pid)
-
-        kill -SIGTERM "${pid}"
-        for i in $(seq 1 10); do
-            kill -0 "${pid}" 2> /dev/null || break
-            sleep 0.1
-        done
-        if [ $i -eq 10 ]; then
-            echo "Could not stop NVIDIA Grid daemon" >&2
-            return 1
-        fi
-    fi
+    _stop_grid_daemon || return 1
 
     if [ -f /var/run/nvidia-persistenced/nvidia-persistenced.pid ]; then
         echo "Stopping NVIDIA persistence daemon..."
