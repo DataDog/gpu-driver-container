@@ -40,6 +40,10 @@ KERNEL_VERSION=$CKMB_KERNEL_FULL_VERSION
 DRIVER_BRANCH=$CKMB_VERSION
 echo "DRIVER_BRANCH=$DRIVER_BRANCH" > /ckmb/versions.env
 echo "TARGETARCH=$TARGETARCH" >> /ckmb/versions.env
+if [ "$DRIVER_BRANCH" -lt 580 ]; then
+    echo "ERROR: driver branch ${DRIVER_BRANCH} is not supported, only R580 and later are" >&2
+    exit 1
+fi
 
 MODULES_VERSION=$(apt-cache madison "linux-modules-nvidia-$DRIVER_BRANCH-server-open-$KERNEL_VERSION" | awk 'NR==1 {print $3}')
 # The precompiled modules require one exact driver version (nvidia-kernel-common >= X and <= X-1)
@@ -60,17 +64,13 @@ BASE_PACKAGES=(
     "libnvidia-encode-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
     "libnvidia-fbc1-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
     "libnvidia-gl-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
-    "linux-modules-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION}=${MODULES_VERSION}"
     "linux-modules-nvidia-${DRIVER_BRANCH}-server-open-${KERNEL_VERSION}=${MODULES_VERSION}"
-    "linux-objects-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION}=${MODULES_VERSION}"
     "linux-signatures-nvidia-${KERNEL_VERSION}=${MODULES_VERSION}"
     infiniband-diags
     nvlsm
     perl
-    "nvidia-fabricmanager-${DRIVER_BRANCH}=${FULL_DRIVER_VERSION}"
-    "libnvidia-nscq-${DRIVER_BRANCH}=${FULL_DRIVER_VERSION}"
-    "nvidia-imex=${DRIVER_VERSION}-1ubuntu1"
-    "nvidia-modprobe=${DRIVER_VERSION}-1ubuntu1"
+    "libnvidia-nscq=${DRIVER_VERSION}*"
+    "nvidia-modprobe=${DRIVER_VERSION}*"
     "nvidia-kernel-common-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
     "nvidia-kernel-source-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
     "libnvidia-compute-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
@@ -78,8 +78,25 @@ BASE_PACKAGES=(
     "libnvidia-cfg1-${DRIVER_BRANCH}-server=${FULL_DRIVER_VERSION}"
     pciutils
 )
+# Proprietary kernel modules are not published from R615, only the open ones
+if [ "$DRIVER_BRANCH" -lt 615 ]; then
+    BASE_PACKAGES+=(
+        "linux-modules-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION}=${MODULES_VERSION}"
+        "linux-objects-nvidia-${DRIVER_BRANCH}-server-${KERNEL_VERSION}=${MODULES_VERSION}"
+    )
+fi
+# Get fabric manager and IMEX from the CUDA repository
+if [ "$DRIVER_BRANCH" -ge 620 ]; then
+    # From R620, fabric manager and IMEX ship as -direct packages versioned independently of the
+    # driver. nvidia-driver-pinning pins them and their libraries to the versions matching the driver.
+    apt-get install -y --no-install-recommends "nvidia-driver-pinning-${DRIVER_VERSION}"
+    BASE_PACKAGES+=(nvidia-fabricmanager-direct nvidia-imex-direct)
+else
+    BASE_PACKAGES+=("nvidia-fabricmanager=${DRIVER_VERSION}*" "nvidia-imex=${DRIVER_VERSION}*")
+fi
+# libnvsdm packages are not available for arm64
 if [ "$TARGETARCH" = "amd64" ]; then
-    BASE_PACKAGES+=("libnvsdm=${DRIVER_VERSION}-1ubuntu1")
+    BASE_PACKAGES+=("libnvsdm=${DRIVER_VERSION}*")
 fi
 if [[ "$KERNEL_VERSION" == 6.* ]]; then
     # On old kernels, not all kernel modules are available in the linux-modules package
